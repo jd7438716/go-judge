@@ -1,0 +1,32 @@
+# 使用阿里云 ACR 预编译镜像运行 aioj-judge（使用外部共享网络 aioj-net）
+#
+# 前置要求:
+#   docker network create aioj-net
+#
+# 用法:
+#   启动:   docker compose -f docker-compose.aliyun.yml up -d
+#   停止:   docker compose -f docker-compose.aliyun.yml down
+
+networks:
+  aioj-net:
+    external: true
+    name: aioj-net
+
+services:
+  judge:
+    image: crpi-24eqfvp93x6tspe9.cn-shenzhen.personal.cr.aliyuncs.com/aiojnet/aioj-judge:latest
+    privileged: true
+    ports:
+      - "5050:5050"
+    volumes:
+      - judge-data:/w
+    networks:
+      - aioj-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5050/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  judge-data:

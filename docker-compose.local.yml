@@ -1,0 +1,38 @@
+# 本地构建并运行 aioj-judge（使用外部共享网络 aioj-net）
+#
+# 前置要求:
+#   docker network create aioj-net
+#
+# 用法:
+#   构建并启动: docker compose -f docker-compose.local.yml up --build
+#   后台运行:   docker compose -f docker-compose.local.yml up -d --build
+#   停止:       docker compose -f docker-compose.local.yml down
+
+networks:
+  aioj-net:
+    external: true
+    name: aioj-net
+
+services:
+  judge:
+    build:
+      context: .
+      dockerfile: Dockerfile.prd
+      args:
+        - USE_CN_MIRROR=true
+        - GOPROXY=https://goproxy.cn,direct
+    privileged: true
+    ports:
+      - "5050:5050"
+    volumes:
+      - judge-data:/w
+    networks:
+      - aioj-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5050/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  judge-data:

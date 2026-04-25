@@ -1,0 +1,75 @@
+# AIOJ Judge - Production Build
+# 基于 go-judge 源码构建，包含 C/C++ 和 Python 编译器
+#
+# 构建方式（在 aioj-judge 目录下执行）:
+#   docker build -t aioj-judge:latest -f Dockerfile.prd .
+#
+# 运行方式:
+#   docker run -d --privileged -p 5050:5050 aioj-judge:latest
+
+ARG BUILDER_IMAGE=golang:1.25-alpine
+ARG RUNTIME_IMAGE=debian:12-slim
+
+# 第一阶段：编译 go-judge
+FROM ${BUILDER_IMAGE} AS builder
+
+ARG USE_CN_MIRROR=false
+RUN if [ "$USE_CN_MIRROR" = "true" ]; then \
+        sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|g' /etc/apk/repositories; \
+    fi
+RUN apk add --no-cache git
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
+RUN go mod download
+
+COPY . .
+
+# 编译 go-judge（静态链接，无 CGO）
+RUN CGO_ENABLED=0 go build \
+    -ldflags="-s -w -X main.version=$(git describe --tags --always || echo 'dev')" \
+    -tags="nomsgpack grpcnotrace" \
+    -o /go-judge \
+    ./cmd/go-judge
+
+# 编译 go-judge-init（初始化程序）
+RUN CGO_ENABLED=0 go build \
+    -ldflags="-s -w" \
+    -tags="nomsgpack grpcnotrace" \
+    -o /go-judge-init \
+    ./cmd/go-judge-init
+
+# 第二阶段：运行环境
+FROM ${RUNTIME_IMAGE}
+
+ARG USE_CN_MIRROR=false
+RUN if [ "$USE_CN_MIRROR" = "true" ]; then \
+        sed -i 's|http://deb.debian.org|http://mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources; \
+    fi
+
+# 安装必要的编译器和工具
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    python3 \
+    wget \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -sf /usr/bin/python3 /usr/bin/python
+
+WORKDIR /opt
+
+# 复制编译好的二进制文件
+COPY --from=builder /go-judge /usr/bin/go-judge
+COPY --from=builder /go-judge-init /usr/bin/go-judge-init
+COPY --from=builder /src/mount.yaml /opt/mount.yaml
+
+# 创建必要的目录
+RUN mkdir -p /w /tmp
+
+EXPOSE 5050
+
+ENTRYPOINT ["/usr/bin/go-judge"]
