@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"sync/atomic"
 	"syscall"
 
@@ -218,6 +219,10 @@ func tryClone3(
 	if cgb == nil || cgroupType != cgroup.TypeV2 || (major < 5 || (major == 5 && minor < 7)) {
 		return nil
 	}
+	if isWSL2() {
+		logger.Info("WSL2 kernel detected, disabling clone3(CLONE_INTO_CGROUP) due to EAGAIN issue")
+		return nil
+	}
 	logger.Info("running kernel >= 5.7 with cgroup V2, trying faster clone3(CLONE_INTO_CGROUP)",
 		zap.Int("major", major), zap.Int("minor", minor))
 
@@ -307,4 +312,20 @@ func kernelVersion() (major int, minor int) {
 		return values[0], values[1]
 	}
 	return
+}
+
+func isWSL2() bool {
+	var uname syscall.Utsname
+	if err := syscall.Uname(&uname); err != nil {
+		return false
+	}
+	release := make([]byte, 0, len(uname.Release))
+	for _, c := range uname.Release {
+		if c == 0 {
+			break
+		}
+		release = append(release, byte(c))
+	}
+	lower := strings.ToLower(string(release))
+	return strings.Contains(lower, "microsoft") || strings.Contains(lower, "wsl")
 }
