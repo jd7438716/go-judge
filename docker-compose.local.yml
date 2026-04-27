@@ -26,6 +26,7 @@ services:
       - "5050:5050"
     volumes:
       - judge-data:/w
+      - aioj_backend-cache:/root/.cache/hydro:ro
     networks:
       - aioj-net
     healthcheck:
@@ -36,3 +37,5 @@ services:
 
 volumes:
   judge-data:
+  aioj_backend-cache:
+    external: true
