@@ -45,6 +45,10 @@ jobs:
           context: .
           file: ./Dockerfile.prd
           push: true
+          # 阿里云 ACR 不支持 OCI 证明清单（application/vnd.oci.empty.v1+json），
+          # 显式禁用 buildx 默认的 provenance/sbom 证明，否则 ACR 推送报 denied: unknown manifest class
+          provenance: false
+          sbom: false
           tags: |
             ${{ env.GHCR_REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${{ env.TAG }}
             ${{ env.GHCR_REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:latest
